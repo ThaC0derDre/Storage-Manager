@@ -25,7 +25,7 @@ struct Scale {
 
 struct FloorPlanView: View {
     var model: FloorPlanModel
-    var onClose: (() -> Void)?
+    var onClose: () -> Void
 
     @State private var showAddItem = false
     @State private var showEditPlan = false
@@ -77,17 +77,6 @@ struct FloorPlanView: View {
                         } label: {
                             Label("Add Item", systemImage: "plus")
                         }
-                    }
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    HStack {
-                        if let onClose {
-                            Button {
-                                onClose()
-                            } label: {
-                                Label("Plans", systemImage: "chevron.left")
-                            }
-                        }
 
                         if let id = model.selectedID {
                             Button(role: .destructive) {
@@ -98,6 +87,13 @@ struct FloorPlanView: View {
                                     .foregroundStyle(.red)
                             }
                         }
+                    }
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        onClose()
+                    } label: {
+                        Label("Plans", systemImage: "line.3.horizontal")
                     }
                 }
             }
