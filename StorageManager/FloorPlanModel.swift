@@ -45,18 +45,34 @@ class FloorPlanModel {
         unitAreaSqFt - usedAreaSqFt
     }
 
+    var selectedItem: StorageItem? {
+        guard let selectedID else { return nil }
+        return items.first { $0.id == selectedID }
+    }
+
     // MARK: - Mutations
+
+    func updateUnitSize(width: Double, height: Double) {
+        unitWidth = max(snap(width), snapIncrement)
+        unitHeight = max(snap(height), snapIncrement)
+
+        for item in items {
+            resizeItem(id: item.id, widthFt: item.widthFt, heightFt: item.heightFt)
+            moveItem(id: item.id, to: item.position)
+        }
+    }
 
     func addItem(label: String, widthFt: Double, heightFt: Double) {
         let color = ItemColors.next()
         let item = StorageItem(
             label: label,
-            widthFt: widthFt,
-            heightFt: heightFt,
+            widthFt: min(snap(widthFt), unitWidth),
+            heightFt: min(snap(heightFt), unitHeight),
             position: CGPoint(x: 0, y: 0),
             color: color
         )
         items.append(item)
+        selectedID = item.id
     }
 
     func removeItem(id: UUID) {
@@ -82,6 +98,22 @@ class FloorPlanModel {
         items[index] = item
     }
 
+    func updateItemLabel(id: UUID, label: String) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].label = label.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func resizeItem(id: UUID, widthFt: Double, heightFt: Double) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        var item = items[index]
+
+        let maxWidth = max(snapIncrement, unitWidth - item.position.x)
+        let maxHeight = max(snapIncrement, unitHeight - item.position.y)
+        item.widthFt = min(max(snap(widthFt), snapIncrement), maxWidth)
+        item.heightFt = min(max(snap(heightFt), snapIncrement), maxHeight)
+        items[index] = item
+    }
+
     // Returns true if item overflows or overlaps another item
     func hasConflict(_ item: StorageItem) -> Bool {
         let r1 = CGRect(x: item.position.x, y: item.position.y,
@@ -96,6 +128,10 @@ class FloorPlanModel {
         if item.position.x + item.widthFt > unitWidth { return true }
         if item.position.y + item.heightFt > unitHeight { return true }
         return false
+    }
+
+    private func snap(_ value: Double) -> Double {
+        (value / snapIncrement).rounded() * snapIncrement
     }
 }
 

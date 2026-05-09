@@ -27,6 +27,7 @@ struct FloorPlanView: View {
     var model: FloorPlanModel
 
     @State private var showAddItem = false
+    @State private var showEditPlan = false
     @State private var showDeleteConfirm = false
     @State private var deleteTarget: UUID?
     @State private var magnification: CGFloat = 1.0
@@ -63,10 +64,18 @@ struct FloorPlanView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showAddItem = true
-                    } label: {
-                        Label("Add Item", systemImage: "plus")
+                    HStack {
+                        Button {
+                            showEditPlan = true
+                        } label: {
+                            Label("Edit", systemImage: "slider.horizontal.3")
+                        }
+
+                        Button {
+                            showAddItem = true
+                        } label: {
+                            Label("Add Item", systemImage: "plus")
+                        }
                     }
                 }
                 ToolbarItem(placement: .topBarLeading) {
@@ -87,6 +96,9 @@ struct FloorPlanView: View {
             .sheet(isPresented: $showAddItem) {
                 AddItemSheet(model: model)
             }
+            .sheet(isPresented: $showEditPlan) {
+                EditPlanSheet(model: model)
+            }
             .confirmationDialog("Delete this item?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
                     if let id = deleteTarget { model.removeItem(id: id) }
@@ -103,6 +115,210 @@ struct FloorPlanView: View {
         let ptH = (size.height - padding) / CGFloat(model.unitHeight)
         let base = min(ptW, ptH)
         return Scale(pointsPerFoot: max(base, 20))
+    }
+}
+
+// MARK: - Edit Plan Sheet
+
+struct EditPlanSheet: View {
+    var model: FloorPlanModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var roomWidthText = ""
+    @State private var roomHeightText = ""
+    @State private var itemLabelText = ""
+    @State private var itemWidthText = ""
+    @State private var itemHeightText = ""
+    @State private var errorMessage: String?
+    
+    @State private var showUnsavedChangesAlert = false
+
+    var selectedItem: StorageItem? {
+        model.selectedItem
+    }
+
+    /// Computed property to detect unsaved changes in room and selected item fields
+    private var hasUnsavedChanges: Bool {
+        // Check room size changes
+        let roomWidthChanged = (Double(roomWidthText) ?? 0) != model.unitWidth
+        let roomHeightChanged = (Double(roomHeightText) ?? 0) != model.unitHeight
+        
+        // Check selected item changes if any
+        var itemChanged = false
+        if let selectedItem {
+            let labelChanged = itemLabelText != selectedItem.label
+            let widthChanged = (Double(itemWidthText) ?? 0) != selectedItem.widthFt
+            let heightChanged = (Double(itemHeightText) ?? 0) != selectedItem.heightFt
+            itemChanged = labelChanged || widthChanged || heightChanged
+        } else {
+            // If no selected item but fields have data, consider changed
+            itemChanged = !(itemLabelText.isEmpty && itemWidthText.isEmpty && itemHeightText.isEmpty)
+        }
+        
+        return roomWidthChanged || roomHeightChanged || itemChanged
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack(spacing: 12) {
+                        DimensionField(label: "Width", text: $roomWidthText)
+                        Text("×")
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                        DimensionField(label: "Depth", text: $roomHeightText)
+                    }
+                } header: {
+                    Text("Room Size")
+                } footer: {
+                    Text("Room resizing keeps objects inside the room when possible.")
+                }
+
+                if !model.items.isEmpty {
+                    Section {
+                        Picker("Selected Object", selection: selectedObjectBinding) {
+                            Text("None").tag(UUID?.none)
+                            ForEach(model.items) { item in
+                                Text(item.label.isEmpty ? "Unnamed Object" : item.label)
+                                    .tag(Optional(item.id))
+                            }
+                        }
+
+                        if let selectedItem {
+                            TextField("Object Name", text: $itemLabelText)
+
+                            HStack(spacing: 12) {
+                                DimensionField(label: "Width", text: $itemWidthText)
+                                Text("×")
+                                    .font(.title2)
+                                    .foregroundStyle(.secondary)
+                                DimensionField(label: "Depth", text: $itemHeightText)
+                            }
+                        } else {
+                            Text("Select an object from the list or tap one on the plan.")
+                                .foregroundStyle(.secondary)
+                        }
+                    } header: {
+                        Text("Objects")
+                    }
+                }
+
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle("Edit Plan")
+            .navigationBarTitleDisplayMode(.inline)
+            // Toolbar with explicit Close(X) and Apply(Checkmark) buttons
+            .toolbar {
+                // Leading Close button: prompts alert if unsaved changes, else dismisses immediately
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        if hasUnsavedChanges {
+                            showUnsavedChangesAlert = true
+                        } else {
+                            dismiss()
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                }
+                // Trailing Apply button: attempts to apply all changes and dismiss if successful
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        applyAllChanges()
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                }
+            }
+            // Alert to confirm discarding unsaved changes
+            .alert("Discard unsaved changes?", isPresented: $showUnsavedChangesAlert) {
+                Button("Discard", role: .destructive) {
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+            .onAppear {
+                syncRoomFields()
+                syncSelectedItemFields()
+            }
+            .onChange(of: model.selectedID) { _ in
+                syncSelectedItemFields()
+            }
+        }
+    }
+
+    private var selectedObjectBinding: Binding<UUID?> {
+        Binding(
+            get: { model.selectedID },
+            set: { newValue in
+                model.selectedID = newValue
+                syncSelectedItemFields()
+            }
+        )
+    }
+
+    /// Applies room size and selected item changes, validating inputs.
+    /// Shows errorMessage on validation failure and does not dismiss.
+    /// If all changes succeed, clears errorMessage and dismisses.
+    private func applyAllChanges() {
+        // Validate and apply room size
+        guard let width = Double(roomWidthText), width > 0,
+              let height = Double(roomHeightText), height > 0 else {
+            errorMessage = "Enter valid room dimensions."
+            return
+        }
+
+        // Validate selected item dimensions if any
+        if let selectedItem {
+            guard let itemWidth = Double(itemWidthText), itemWidth > 0,
+                  let itemHeight = Double(itemHeightText), itemHeight > 0 else {
+                errorMessage = "Enter valid object dimensions."
+                return
+            }
+            // Apply item label and size changes
+            model.updateItemLabel(id: selectedItem.id, label: itemLabelText)
+            model.resizeItem(id: selectedItem.id, widthFt: itemWidth, heightFt: itemHeight)
+        } else {
+            // No selected item, clear any item-related fields if needed
+        }
+
+        // Apply room dimensions
+        model.updateUnitSize(width: width, height: height)
+
+        // Sync fields and clear errors
+        syncRoomFields()
+        syncSelectedItemFields()
+        errorMessage = nil
+
+        dismiss()
+    }
+
+    private func syncRoomFields() {
+        roomWidthText = formatNumber(model.unitWidth)
+        roomHeightText = formatNumber(model.unitHeight)
+    }
+
+    private func syncSelectedItemFields() {
+        guard let selectedItem else {
+            itemLabelText = ""
+            itemWidthText = ""
+            itemHeightText = ""
+            return
+        }
+
+        itemLabelText = selectedItem.label
+        itemWidthText = formatNumber(selectedItem.widthFt)
+        itemHeightText = formatNumber(selectedItem.heightFt)
+    }
+
+    private func formatNumber(_ value: Double) -> String {
+        value.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(value)) : String(format: "%.2f", value)
     }
 }
 
@@ -388,3 +604,4 @@ struct StatsBar: View {
         String(format: "%.1f", v)
     }
 }
+
