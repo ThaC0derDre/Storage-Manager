@@ -283,36 +283,10 @@ struct ItemView: View {
     var originX: CGFloat { scale.toPoints(item.position.x) }
     var originY: CGFloat { scale.toPoints(item.position.y) }
 
-    // Preview position while dragging (snapped)
-    var previewPosition: CGPoint {
-        let rawX = scale.toFeet(originX + dragOffset.width)
-        let rawY = scale.toFeet(originY + dragOffset.height)
-        let snapFt = model.snapIncrement
-        let snappedX = (rawX / snapFt).rounded() * snapFt
-        let snappedY = (rawY / snapFt).rounded() * snapFt
-        return CGPoint(
-            x: scale.toPoints(max(0, min(snappedX, model.unitWidth - item.widthFt))),
-            y: scale.toPoints(max(0, min(snappedY, model.unitHeight - item.heightFt)))
-        )
-    }
-
     var hasConflict: Bool { model.hasConflict(item) }
 
     var body: some View {
         ZStack {
-            // Ghost preview while dragging
-            if dragOffset != .zero {
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(item.color.opacity(0.2))
-                    .frame(width: itemW, height: itemH)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(item.color, style: StrokeStyle(lineWidth: 1.5, dash: [6]))
-                    )
-                    .position(x: previewPosition.x + itemW / 2,
-                              y: previewPosition.y + itemH / 2)
-            }
-
             // Actual item
             RoundedRectangle(cornerRadius: 4)
                 .fill(item.color.opacity(0.35))
@@ -354,7 +328,6 @@ struct ItemView: View {
                 .onTapGesture {
                     model.selectedID = item.id
                 }
-                .animation(.interactiveSpring(), value: dragOffset)
         }
     }
 
