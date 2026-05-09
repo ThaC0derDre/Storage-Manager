@@ -8,17 +8,18 @@
 import SwiftUI
 
 struct ContentView: View {
+    @State private var model: FloorPlanModel?
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        if let model {
+            FloorPlanView(model: model)
+        } else {
+            SetupView { width, height in
+                model = FloorPlanModel(unitWidth: width, unitHeight: height)
+            }
         }
-        .padding()
     }
 }
-
 #Preview {
     ContentView()
 }

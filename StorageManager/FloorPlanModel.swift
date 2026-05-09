@@ -1,0 +1,158 @@
+import SwiftUI
+
+// MARK: - Data Model
+
+struct StorageItem: Identifiable {
+    let id = UUID()
+    var label: String
+    var widthFt: Double   // real-world feet
+    var heightFt: Double  // real-world feet
+    var position: CGPoint // top-left corner, in feet from unit origin
+    var color: Color
+}
+
+@Observable
+class FloorPlanModel {
+    // Storage unit dimensions in feet
+    var unitWidth: Double
+    var unitHeight: Double
+
+    // Items placed inside the unit
+    var items: [StorageItem] = []
+
+    // Selected item ID
+    var selectedID: UUID?
+
+    // Snap grid increment in feet (0.5 = 6")
+    var snapIncrement: Double = 0.5
+
+    init(unitWidth: Double, unitHeight: Double) {
+        self.unitWidth = unitWidth
+        self.unitHeight = unitHeight
+    }
+
+    // MARK: - Computed
+
+    var unitAreaSqFt: Double {
+        unitWidth * unitHeight
+    }
+
+    var usedAreaSqFt: Double {
+        items.reduce(0) { $0 + $1.widthFt * $1.heightFt }
+    }
+
+    var remainingAreaSqFt: Double {
+        unitAreaSqFt - usedAreaSqFt
+    }
+
+    // MARK: - Mutations
+
+    func addItem(label: String, widthFt: Double, heightFt: Double) {
+        let color = ItemColors.next()
+        let item = StorageItem(
+            label: label,
+            widthFt: widthFt,
+            heightFt: heightFt,
+            position: CGPoint(x: 0, y: 0),
+            color: color
+        )
+        items.append(item)
+    }
+
+    func removeItem(id: UUID) {
+        items.removeAll { $0.id == id }
+        if selectedID == id { selectedID = nil }
+    }
+
+    func moveItem(id: UUID, to newPosition: CGPoint) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        var item = items[index]
+
+        // Snap to grid
+        let snapped = CGPoint(
+            x: (newPosition.x / snapIncrement).rounded() * snapIncrement,
+            y: (newPosition.y / snapIncrement).rounded() * snapIncrement
+        )
+
+        // Clamp to unit bounds
+        let clampedX = max(0, min(snapped.x, unitWidth - item.widthFt))
+        let clampedY = max(0, min(snapped.y, unitHeight - item.heightFt))
+
+        item.position = CGPoint(x: clampedX, y: clampedY)
+        items[index] = item
+    }
+
+    // Returns true if item overflows or overlaps another item
+    func hasConflict(_ item: StorageItem) -> Bool {
+        let r1 = CGRect(x: item.position.x, y: item.position.y,
+                        width: item.widthFt, height: item.heightFt)
+        for other in items where other.id != item.id {
+            let r2 = CGRect(x: other.position.x, y: other.position.y,
+                            width: other.widthFt, height: other.heightFt)
+            if r1.intersects(r2) { return true }
+        }
+        // Out of bounds
+        if item.position.x < 0 || item.position.y < 0 { return true }
+        if item.position.x + item.widthFt > unitWidth { return true }
+        if item.position.y + item.heightFt > unitHeight { return true }
+        return false
+    }
+}
+
+// MARK: - Dimension Parser
+
+/// Parses strings like "5'2\" x 3'2\"", "5.5x3", "10 x 8", "5'x3'"
+struct DimensionParser {
+    static func parse(_ input: String) -> (Double, Double)? {
+        let cleaned = input
+            .lowercased()
+            .replacingOccurrences(of: "\"", with: "")
+            .replacingOccurrences(of: "\u{2033}", with: "") // double prime
+        
+        // Split on 'x' or '×'
+        let parts = cleaned.components(separatedBy: CharacterSet(charactersIn: "x×"))
+        guard parts.count == 2 else { return nil }
+
+        guard let w = parseSingle(parts[0].trimmingCharacters(in: .whitespaces)),
+              let h = parseSingle(parts[1].trimmingCharacters(in: .whitespaces))
+        else { return nil }
+
+        return (w, h)
+    }
+
+    // Parses "5'2", "5'", "5.5", "5 2", "10"
+    private static func parseSingle(_ s: String) -> Double? {
+        // Has feet marker
+        if s.contains("'") {
+            let feetParts = s.components(separatedBy: "'")
+            let feet = Double(feetParts[0].trimmingCharacters(in: .whitespaces)) ?? 0
+            let inchesStr = feetParts.count > 1 ? feetParts[1].trimmingCharacters(in: .whitespaces) : ""
+            let inches = Double(inchesStr) ?? 0
+            return feet + inches / 12.0
+        }
+        // Plain decimal or integer
+        return Double(s)
+    }
+}
+
+// MARK: - Item Color Palette
+
+enum ItemColors {
+    static let palette: [Color] = [
+        Color(red: 0.36, green: 0.61, blue: 0.84),
+        Color(red: 0.95, green: 0.61, blue: 0.31),
+        Color(red: 0.42, green: 0.75, blue: 0.55),
+        Color(red: 0.85, green: 0.45, blue: 0.45),
+        Color(red: 0.65, green: 0.50, blue: 0.85),
+        Color(red: 0.95, green: 0.78, blue: 0.30),
+        Color(red: 0.40, green: 0.75, blue: 0.82),
+        Color(red: 0.90, green: 0.55, blue: 0.70),
+    ]
+    static var _index = 0
+
+    static func next() -> Color {
+        let color = palette[_index % palette.count]
+        _index += 1
+        return color
+    }
+}
