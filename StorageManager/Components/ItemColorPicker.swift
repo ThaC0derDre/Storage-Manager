@@ -2,10 +2,11 @@ import SwiftUI
 
 struct ItemColorPicker: View {
     @Binding var selectedColor: ItemColor
+    var fillsAvailableWidth = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            ForEach(ItemColors.palette, id: \.self) { color in
+        HStack(spacing: fillsAvailableWidth ? 0 : 12) {
+            ForEach(Array(ItemColors.palette.enumerated()), id: \.element) { index, color in
                 Button {
                     selectedColor = color
                 } label: {
@@ -31,7 +32,12 @@ struct ItemColorPicker: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Object color")
                 .accessibilityAddTraits(selectedColor == color ? .isSelected : [])
+
+                if fillsAvailableWidth && index < ItemColors.palette.count - 1 {
+                    Spacer(minLength: 12)
+                }
             }
         }
+        .frame(maxWidth: fillsAvailableWidth ? .infinity : nil)
     }
 }

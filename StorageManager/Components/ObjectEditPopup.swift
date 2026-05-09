@@ -18,29 +18,19 @@ struct ObjectEditPopup: View {
     var onSave: () -> Void
 
     var body: some View {
-        VStack(spacing: 18) {
-            HStack(alignment: .top, spacing: 14) {
+        VStack(spacing: 20) {
+            VStack(spacing: 16) {
+                Text("Edit Object")
+                    .font(.headline)
+
                 ObjectPreview(
-                    item: item,
                     widthFt: previewWidthFt,
                     heightFt: previewHeightFt,
                     colorData: colorData
                 )
-                    .frame(width: 96, height: 96)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Edit Object")
-                        .font(.headline)
-                    Text(displayName)
-                        .font(.title3.weight(.semibold))
-                        .lineLimit(2)
-                    Text("\(formatNumber(previewWidthFt)) × \(formatNumber(previewHeightFt)) ft")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer(minLength: 0)
+                .frame(width: 132, height: 112)
             }
+            .frame(maxWidth: .infinity)
 
             VStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -70,7 +60,7 @@ struct ObjectEditPopup: View {
                     Text("Color")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    ItemColorPicker(selectedColor: $colorData)
+                    ItemColorPicker(selectedColor: $colorData, fillsAvailableWidth: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -85,13 +75,19 @@ struct ObjectEditPopup: View {
             HStack(spacing: 12) {
                 Button("Cancel", action: onCancel)
                     .frame(maxWidth: .infinity)
-                    .buttonStyle(.bordered)
+                    .frame(height: 54)
+                    .background(Color(.secondarySystemBackground))
+                    .foregroundStyle(Color.accentColor)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 Button("Save", action: onSave)
                     .frame(maxWidth: .infinity)
-                    .buttonStyle(.borderedProminent)
+                    .frame(height: 54)
+                    .background(Color.accentColor)
+                    .foregroundStyle(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-            .controlSize(.large)
+            .buttonStyle(.plain)
         }
         .padding(20)
         .background(.regularMaterial)
@@ -103,11 +99,6 @@ struct ObjectEditPopup: View {
         )
     }
 
-    private var displayName: String {
-        let trimmedName = nameText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmedName.isEmpty ? "Unnamed Object" : trimmedName
-    }
-
     private var previewWidthFt: Double {
         guard let width = Double(widthText), width > 0 else { return item.widthFt }
         return width
@@ -117,14 +108,9 @@ struct ObjectEditPopup: View {
         guard let height = Double(heightText), height > 0 else { return item.heightFt }
         return height
     }
-
-    private func formatNumber(_ value: Double) -> String {
-        value.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(value)) : String(format: "%.2f", value)
-    }
 }
 
 struct ObjectPreview: View {
-    let item: StorageItem
     let widthFt: Double
     let heightFt: Double
     let colorData: ItemColor

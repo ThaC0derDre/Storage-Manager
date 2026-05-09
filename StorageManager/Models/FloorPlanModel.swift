@@ -284,6 +284,8 @@ enum ItemColors {
         ItemColor(red: 0.42, green: 0.75, blue: 0.55),
         ItemColor(red: 0.85, green: 0.45, blue: 0.45),
         ItemColor(red: 0.65, green: 0.50, blue: 0.85),
+        ItemColor(red: 0.33, green: 0.73, blue: 0.76),
+        ItemColor(red: 0.92, green: 0.78, blue: 0.36),
     ]
     static var _index = 0
 
