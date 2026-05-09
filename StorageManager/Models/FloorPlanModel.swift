@@ -2,6 +2,10 @@ import SwiftUI
 
 // MARK: - Data Model
 
+enum FloorPlanDefaults {
+    static let snapIncrement = 0.25
+}
+
 struct StorageItem: Identifiable, Codable {
     var id = UUID()
     var label: String
@@ -32,7 +36,7 @@ struct StoragePlan: Identifiable, Codable {
     var unitHeight: Double
     var items: [StorageItem] = []
     var selectedID: UUID?
-    var snapIncrement: Double = 0.5
+    var snapIncrement: Double = FloorPlanDefaults.snapIncrement
     var createdAt = Date()
     var updatedAt = Date()
 }
@@ -63,8 +67,8 @@ class FloorPlanModel {
     // Selected item ID
     var selectedID: UUID?
 
-    // Snap grid increment in feet (0.5 = 6")
-    var snapIncrement: Double = 0.5
+    // Snap grid increment in feet (0.25 = 3")
+    var snapIncrement: Double = FloorPlanDefaults.snapIncrement
     var createdAt: Date
     var updatedAt: Date
 
@@ -89,7 +93,7 @@ class FloorPlanModel {
         self.unitHeight = plan.unitHeight
         self.items = plan.items
         self.selectedID = plan.selectedID
-        self.snapIncrement = plan.snapIncrement
+        self.snapIncrement = FloorPlanDefaults.snapIncrement
         self.createdAt = plan.createdAt
         self.updatedAt = plan.updatedAt
         self.onSave = onSave
@@ -149,8 +153,8 @@ class FloorPlanModel {
     func addItem(label: String, widthFt: Double, heightFt: Double, colorData: ItemColor = ItemColors.next()) {
         let item = StorageItem(
             label: label,
-            widthFt: min(snap(widthFt), unitWidth),
-            heightFt: min(snap(heightFt), unitHeight),
+            widthFt: min(max(widthFt, .leastNonzeroMagnitude), unitWidth),
+            heightFt: min(max(heightFt, .leastNonzeroMagnitude), unitHeight),
             position: CGPoint(x: 0, y: 0),
             colorData: colorData
         )
@@ -200,10 +204,10 @@ class FloorPlanModel {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         var item = items[index]
 
-        let maxWidth = max(snapIncrement, unitWidth - item.position.x)
-        let maxHeight = max(snapIncrement, unitHeight - item.position.y)
-        item.widthFt = min(max(snap(widthFt), snapIncrement), maxWidth)
-        item.heightFt = min(max(snap(heightFt), snapIncrement), maxHeight)
+        let maxWidth = max(.leastNonzeroMagnitude, unitWidth - item.position.x)
+        let maxHeight = max(.leastNonzeroMagnitude, unitHeight - item.position.y)
+        item.widthFt = min(max(widthFt, .leastNonzeroMagnitude), maxWidth)
+        item.heightFt = min(max(heightFt, .leastNonzeroMagnitude), maxHeight)
         items[index] = item
         if autosave { save() }
     }

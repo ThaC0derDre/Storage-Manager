@@ -7,7 +7,8 @@ struct AddItemSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var label = ""
-    @State private var dimensionText = ""
+    @State private var widthText = ""
+    @State private var depthText = ""
     @State private var selectedColor = ItemColors.palette[0]
     @State private var parseError = false
     @State private var objectSearchText = ""
@@ -72,19 +73,23 @@ struct AddItemSheet: View {
                 }
 
                 Section {
-                    TextField("e.g. 5'2\" x 3'2\" or 4x2.5", text: $dimensionText)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
+                    HStack(spacing: 12) {
+                        DimensionField(label: "Width", text: $widthText)
+                        Text("×")
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                        DimensionField(label: "Depth", text: $depthText)
+                    }
 
                     if parseError {
-                        Text("Couldn't parse dimensions. Try: 5'2\" x 3'2\" or 4x2.5")
+                        Text("Enter valid width and depth.")
                             .font(.caption)
                             .foregroundStyle(.red)
                     }
                 } header: {
                     Text("Dimensions (W × D)")
                 } footer: {
-                    Text("Use feet and inches like 5'6\" x 2'0\", or decimal feet like 5.5 x 2.")
+                    Text("Enter each value in feet, for example 5.5.")
                 }
 
                 Section {
@@ -98,7 +103,7 @@ struct AddItemSheet: View {
                         addItem()
                     }
                     .frame(maxWidth: .infinity)
-                    .disabled(dimensionText.isEmpty)
+                    .disabled(widthText.isEmpty || depthText.isEmpty)
                 }
             }
             .navigationTitle("Add Item")
@@ -119,7 +124,7 @@ struct AddItemSheet: View {
     }
 
     private func addItem() {
-        guard let (w, h) = DimensionParser.parse(dimensionText) else {
+        guard let w = Double(widthText), let h = Double(depthText), w > 0, h > 0 else {
             parseError = true
             return
         }
@@ -131,7 +136,8 @@ struct AddItemSheet: View {
 
     private func applySavedObject(_ object: SavedStorageObject) {
         label = object.label
-        dimensionText = "\(formatNumber(object.widthFt)) x \(formatNumber(object.heightFt))"
+        widthText = formatNumber(object.widthFt)
+        depthText = formatNumber(object.heightFt)
         selectedColor = object.colorData
         parseError = false
     }

@@ -195,7 +195,7 @@ struct GridLayer: View {
     var body: some View {
         Canvas { ctx, size in
             let step = scale.toPoints(1.0) // 1 ft grid
-            let subStep = scale.toPoints(0.5) // 0.5 ft sub-grid
+            let subStep = scale.toPoints(0.25) // 3 in sub-grid
 
             // Sub-grid lines
             var subPath = Path()
