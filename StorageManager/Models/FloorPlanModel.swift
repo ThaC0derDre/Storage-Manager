@@ -15,6 +15,16 @@ struct StorageItem: Identifiable, Codable {
     }
 }
 
+struct SavedStorageObject: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var label: String
+    var widthFt: Double
+    var heightFt: Double
+    var colorData: ItemColor
+    var createdAt = Date()
+    var updatedAt = Date()
+}
+
 struct StoragePlan: Identifiable, Codable {
     var id = UUID()
     var name: String
@@ -27,7 +37,7 @@ struct StoragePlan: Identifiable, Codable {
     var updatedAt = Date()
 }
 
-struct ItemColor: Codable, Equatable {
+struct ItemColor: Codable, Equatable, Hashable {
     var red: Double
     var green: Double
     var blue: Double
@@ -136,8 +146,7 @@ class FloorPlanModel {
         save()
     }
 
-    func addItem(label: String, widthFt: Double, heightFt: Double) {
-        let colorData = ItemColors.next()
+    func addItem(label: String, widthFt: Double, heightFt: Double, colorData: ItemColor = ItemColors.next()) {
         let item = StorageItem(
             label: label,
             widthFt: min(snap(widthFt), unitWidth),
@@ -178,6 +187,12 @@ class FloorPlanModel {
     func updateItemLabel(id: UUID, label: String) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         items[index].label = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        save()
+    }
+
+    func updateItemColor(id: UUID, colorData: ItemColor) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].colorData = colorData
         save()
     }
 
@@ -269,9 +284,6 @@ enum ItemColors {
         ItemColor(red: 0.42, green: 0.75, blue: 0.55),
         ItemColor(red: 0.85, green: 0.45, blue: 0.45),
         ItemColor(red: 0.65, green: 0.50, blue: 0.85),
-        ItemColor(red: 0.95, green: 0.78, blue: 0.30),
-        ItemColor(red: 0.40, green: 0.75, blue: 0.82),
-        ItemColor(red: 0.90, green: 0.55, blue: 0.70),
     ]
     static var _index = 0
 

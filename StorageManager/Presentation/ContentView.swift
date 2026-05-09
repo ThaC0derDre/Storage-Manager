@@ -17,6 +17,8 @@ struct ContentView: View {
         if let model {
             FloorPlanView(
                 model: model,
+                savedObjects: store.sortedSavedObjects,
+                onRememberObject: store.rememberObject,
                 onClose: {
                     self.model = nil
                     isCreatingPlan = false
