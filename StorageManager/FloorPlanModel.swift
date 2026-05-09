@@ -2,17 +2,47 @@ import SwiftUI
 
 // MARK: - Data Model
 
-struct StorageItem: Identifiable {
-    let id = UUID()
+struct StorageItem: Identifiable, Codable {
+    var id = UUID()
     var label: String
     var widthFt: Double   // real-world feet
     var heightFt: Double  // real-world feet
     var position: CGPoint // top-left corner, in feet from unit origin
-    var color: Color
+    var colorData: ItemColor
+
+    var color: Color {
+        colorData.color
+    }
+}
+
+struct StoragePlan: Identifiable, Codable {
+    var id = UUID()
+    var name: String
+    var unitWidth: Double
+    var unitHeight: Double
+    var items: [StorageItem] = []
+    var selectedID: UUID?
+    var snapIncrement: Double = 0.5
+    var createdAt = Date()
+    var updatedAt = Date()
+}
+
+struct ItemColor: Codable, Equatable {
+    var red: Double
+    var green: Double
+    var blue: Double
+    var opacity: Double = 1.0
+
+    var color: Color {
+        Color(red: red, green: green, blue: blue, opacity: opacity)
+    }
 }
 
 @Observable
 class FloorPlanModel {
+    var id: UUID
+    var name: String
+
     // Storage unit dimensions in feet
     var unitWidth: Double
     var unitHeight: Double
@@ -25,10 +55,48 @@ class FloorPlanModel {
 
     // Snap grid increment in feet (0.5 = 6")
     var snapIncrement: Double = 0.5
+    var createdAt: Date
+    var updatedAt: Date
 
-    init(unitWidth: Double, unitHeight: Double) {
+    @ObservationIgnored
+    private var onSave: ((StoragePlan) -> Void)?
+
+    init(name: String, unitWidth: Double, unitHeight: Double, onSave: ((StoragePlan) -> Void)? = nil) {
+        let now = Date()
+        self.id = UUID()
+        self.name = FloorPlanModel.cleanName(name, fallback: "Untitled Plan")
         self.unitWidth = unitWidth
         self.unitHeight = unitHeight
+        self.createdAt = now
+        self.updatedAt = now
+        self.onSave = onSave
+    }
+
+    init(plan: StoragePlan, onSave: ((StoragePlan) -> Void)? = nil) {
+        self.id = plan.id
+        self.name = plan.name
+        self.unitWidth = plan.unitWidth
+        self.unitHeight = plan.unitHeight
+        self.items = plan.items
+        self.selectedID = plan.selectedID
+        self.snapIncrement = plan.snapIncrement
+        self.createdAt = plan.createdAt
+        self.updatedAt = plan.updatedAt
+        self.onSave = onSave
+    }
+
+    var plan: StoragePlan {
+        StoragePlan(
+            id: id,
+            name: name,
+            unitWidth: unitWidth,
+            unitHeight: unitHeight,
+            items: items,
+            selectedID: selectedID,
+            snapIncrement: snapIncrement,
+            createdAt: createdAt,
+            updatedAt: updatedAt
+        )
     }
 
     // MARK: - Computed
@@ -52,35 +120,43 @@ class FloorPlanModel {
 
     // MARK: - Mutations
 
+    func renamePlan(_ newName: String) {
+        name = FloorPlanModel.cleanName(newName, fallback: name)
+        save()
+    }
+
     func updateUnitSize(width: Double, height: Double) {
         unitWidth = max(snap(width), snapIncrement)
         unitHeight = max(snap(height), snapIncrement)
 
         for item in items {
-            resizeItem(id: item.id, widthFt: item.widthFt, heightFt: item.heightFt)
-            moveItem(id: item.id, to: item.position)
+            resizeItem(id: item.id, widthFt: item.widthFt, heightFt: item.heightFt, autosave: false)
+            moveItem(id: item.id, to: item.position, autosave: false)
         }
+        save()
     }
 
     func addItem(label: String, widthFt: Double, heightFt: Double) {
-        let color = ItemColors.next()
+        let colorData = ItemColors.next()
         let item = StorageItem(
             label: label,
             widthFt: min(snap(widthFt), unitWidth),
             heightFt: min(snap(heightFt), unitHeight),
             position: CGPoint(x: 0, y: 0),
-            color: color
+            colorData: colorData
         )
         items.append(item)
         selectedID = item.id
+        save()
     }
 
     func removeItem(id: UUID) {
         items.removeAll { $0.id == id }
         if selectedID == id { selectedID = nil }
+        save()
     }
 
-    func moveItem(id: UUID, to newPosition: CGPoint) {
+    func moveItem(id: UUID, to newPosition: CGPoint, autosave: Bool = true) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         var item = items[index]
 
@@ -96,14 +172,16 @@ class FloorPlanModel {
 
         item.position = CGPoint(x: clampedX, y: clampedY)
         items[index] = item
+        if autosave { save() }
     }
 
     func updateItemLabel(id: UUID, label: String) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         items[index].label = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        save()
     }
 
-    func resizeItem(id: UUID, widthFt: Double, heightFt: Double) {
+    func resizeItem(id: UUID, widthFt: Double, heightFt: Double, autosave: Bool = true) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         var item = items[index]
 
@@ -112,6 +190,7 @@ class FloorPlanModel {
         item.widthFt = min(max(snap(widthFt), snapIncrement), maxWidth)
         item.heightFt = min(max(snap(heightFt), snapIncrement), maxHeight)
         items[index] = item
+        if autosave { save() }
     }
 
     // Returns true if item overflows or overlaps another item
@@ -132,6 +211,16 @@ class FloorPlanModel {
 
     private func snap(_ value: Double) -> Double {
         (value / snapIncrement).rounded() * snapIncrement
+    }
+
+    private func save() {
+        updatedAt = Date()
+        onSave?(plan)
+    }
+
+    private static func cleanName(_ value: String, fallback: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? fallback : trimmed
     }
 }
 
@@ -174,19 +263,19 @@ struct DimensionParser {
 // MARK: - Item Color Palette
 
 enum ItemColors {
-    static let palette: [Color] = [
-        Color(red: 0.36, green: 0.61, blue: 0.84),
-        Color(red: 0.95, green: 0.61, blue: 0.31),
-        Color(red: 0.42, green: 0.75, blue: 0.55),
-        Color(red: 0.85, green: 0.45, blue: 0.45),
-        Color(red: 0.65, green: 0.50, blue: 0.85),
-        Color(red: 0.95, green: 0.78, blue: 0.30),
-        Color(red: 0.40, green: 0.75, blue: 0.82),
-        Color(red: 0.90, green: 0.55, blue: 0.70),
+    static let palette: [ItemColor] = [
+        ItemColor(red: 0.36, green: 0.61, blue: 0.84),
+        ItemColor(red: 0.95, green: 0.61, blue: 0.31),
+        ItemColor(red: 0.42, green: 0.75, blue: 0.55),
+        ItemColor(red: 0.85, green: 0.45, blue: 0.45),
+        ItemColor(red: 0.65, green: 0.50, blue: 0.85),
+        ItemColor(red: 0.95, green: 0.78, blue: 0.30),
+        ItemColor(red: 0.40, green: 0.75, blue: 0.82),
+        ItemColor(red: 0.90, green: 0.55, blue: 0.70),
     ]
     static var _index = 0
 
-    static func next() -> Color {
+    static func next() -> ItemColor {
         let color = palette[_index % palette.count]
         _index += 1
         return color

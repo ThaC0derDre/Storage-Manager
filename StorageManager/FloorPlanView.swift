@@ -25,6 +25,7 @@ struct Scale {
 
 struct FloorPlanView: View {
     var model: FloorPlanModel
+    var onClose: (() -> Void)?
 
     @State private var showAddItem = false
     @State private var showEditPlan = false
@@ -60,7 +61,7 @@ struct FloorPlanView: View {
                     }
                 }
             }
-            .navigationTitle("Storage Planner")
+            .navigationTitle(model.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -79,13 +80,23 @@ struct FloorPlanView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarLeading) {
-                    if let id = model.selectedID {
-                        Button(role: .destructive) {
-                            deleteTarget = id
-                            showDeleteConfirm = true
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                                .foregroundStyle(.red)
+                    HStack {
+                        if let onClose {
+                            Button {
+                                onClose()
+                            } label: {
+                                Label("Plans", systemImage: "chevron.left")
+                            }
+                        }
+
+                        if let id = model.selectedID {
+                            Button(role: .destructive) {
+                                deleteTarget = id
+                                showDeleteConfirm = true
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                                    .foregroundStyle(.red)
+                            }
                         }
                     }
                 }
@@ -124,6 +135,7 @@ struct EditPlanSheet: View {
     var model: FloorPlanModel
     @Environment(\.dismiss) private var dismiss
 
+    @State private var planNameText = ""
     @State private var roomWidthText = ""
     @State private var roomHeightText = ""
     @State private var itemLabelText = ""
@@ -139,6 +151,8 @@ struct EditPlanSheet: View {
 
     /// Computed property to detect unsaved changes in room and selected item fields
     private var hasUnsavedChanges: Bool {
+        let planNameChanged = planNameText != model.name
+
         // Check room size changes
         let roomWidthChanged = (Double(roomWidthText) ?? 0) != model.unitWidth
         let roomHeightChanged = (Double(roomHeightText) ?? 0) != model.unitHeight
@@ -155,12 +169,19 @@ struct EditPlanSheet: View {
             itemChanged = !(itemLabelText.isEmpty && itemWidthText.isEmpty && itemHeightText.isEmpty)
         }
         
-        return roomWidthChanged || roomHeightChanged || itemChanged
+        return planNameChanged || roomWidthChanged || roomHeightChanged || itemChanged
     }
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    TextField("Plan Name", text: $planNameText)
+                        .textInputAutocapitalization(.words)
+                } header: {
+                    Text("Plan")
+                }
+
                 Section {
                     HStack(spacing: 12) {
                         DimensionField(label: "Width", text: $roomWidthText)
@@ -185,7 +206,7 @@ struct EditPlanSheet: View {
                             }
                         }
 
-                        if let selectedItem {
+                        if selectedItem != nil {
                             TextField("Object Name", text: $itemLabelText)
 
                             HStack(spacing: 12) {
@@ -244,10 +265,11 @@ struct EditPlanSheet: View {
                 Button("Cancel", role: .cancel) {}
             }
             .onAppear {
+                syncPlanFields()
                 syncRoomFields()
                 syncSelectedItemFields()
             }
-            .onChange(of: model.selectedID) { _ in
+            .onChange(of: model.selectedID) { _, _ in
                 syncSelectedItemFields()
             }
         }
@@ -288,15 +310,22 @@ struct EditPlanSheet: View {
             // No selected item, clear any item-related fields if needed
         }
 
+        model.renamePlan(planNameText)
+
         // Apply room dimensions
         model.updateUnitSize(width: width, height: height)
 
         // Sync fields and clear errors
+        syncPlanFields()
         syncRoomFields()
         syncSelectedItemFields()
         errorMessage = nil
 
         dismiss()
+    }
+
+    private func syncPlanFields() {
+        planNameText = model.name
     }
 
     private func syncRoomFields() {
@@ -604,4 +633,3 @@ struct StatsBar: View {
         String(format: "%.1f", v)
     }
 }
-

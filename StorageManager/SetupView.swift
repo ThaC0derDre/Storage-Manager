@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct SetupView: View {
-    var onConfirm: (Double, Double) -> Void
+    var onConfirm: (String, Double, Double) -> Void
+    var onCancel: (() -> Void)?
 
+    @State private var nameText = ""
     @State private var widthText = "10"
     @State private var heightText = "10"
     @State private var showError = false
@@ -35,6 +37,25 @@ struct SetupView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Plan Name")
+                        .textCase(.uppercase)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4)
+
+                    TextField("e.g. Garage Unit", text: $nameText)
+                        .textInputAutocapitalization(.words)
+                        .padding(12)
+                        .background(Color(.secondarySystemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(Color(.separator), lineWidth: 1)
+                        )
+                }
+                .padding(.horizontal)
 
                 // Common size chips
                 VStack(alignment: .leading, spacing: 10) {
@@ -105,7 +126,14 @@ struct SetupView: View {
 
                 Spacer()
             }
-            .navigationBarHidden(true)
+            .navigationBarHidden(onCancel == nil)
+            .toolbar {
+                if let onCancel {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel", action: onCancel)
+                    }
+                }
+            }
         }
     }
 
@@ -123,7 +151,8 @@ struct SetupView: View {
             return
         }
         showError = false
-        onConfirm(w, h)
+        let planName = nameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        onConfirm(planName.isEmpty ? "Untitled Plan" : planName, w, h)
     }
 }
 
