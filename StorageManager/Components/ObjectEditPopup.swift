@@ -14,8 +14,6 @@ struct ObjectEditPopup: View {
     @Binding var heightText: String
     @Binding var colorData: ItemColor
     let errorMessage: String?
-    var onCancel: () -> Void
-    var onSave: () -> Void
 
     var body: some View {
         VStack(spacing: 20) {
@@ -71,23 +69,6 @@ struct ObjectEditPopup: View {
                     .foregroundStyle(.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-
-            HStack(spacing: 12) {
-                Button("Cancel", action: onCancel)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 54)
-                    .background(Color(.secondarySystemBackground))
-                    .foregroundStyle(Color.accentColor)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                Button("Save", action: onSave)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 54)
-                    .background(Color.accentColor)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-            .buttonStyle(.plain)
         }
         .padding(20)
         .background(.regularMaterial)

@@ -35,25 +35,31 @@ struct EditPlanSheet: View {
         }
     }
 
-    /// Computed property to detect unsaved changes in room and object popup fields
     private var hasUnsavedChanges: Bool {
-        let planNameChanged = planNameText != model.name
+        hasPlanChanges || hasObjectEditChanges
+    }
 
-        // Check room size changes
+    private var hasPlanChanges: Bool {
+        let planNameChanged = planNameText != model.name
         let roomWidthChanged = (Double(roomWidthText) ?? 0) != model.unitWidth
         let roomHeightChanged = (Double(roomHeightText) ?? 0) != model.unitHeight
-        
-        // Check object popup changes if any
-        var itemChanged = false
-        if let editingItem {
-            let labelChanged = itemLabelText != editingItem.label
-            let widthChanged = (Double(itemWidthText) ?? 0) != editingItem.widthFt
-            let heightChanged = (Double(itemHeightText) ?? 0) != editingItem.heightFt
-            let colorChanged = itemColorData != editingItem.colorData
-            itemChanged = labelChanged || widthChanged || heightChanged || colorChanged
-        }
-        
-        return planNameChanged || roomWidthChanged || roomHeightChanged || itemChanged
+
+        return planNameChanged || roomWidthChanged || roomHeightChanged
+    }
+
+    private var hasObjectEditChanges: Bool {
+        guard let editingItem else { return false }
+
+        let labelChanged = itemLabelText != editingItem.label
+        let widthChanged = (Double(itemWidthText) ?? 0) != editingItem.widthFt
+        let heightChanged = (Double(itemHeightText) ?? 0) != editingItem.heightFt
+        let colorChanged = itemColorData != editingItem.colorData
+
+        return labelChanged || widthChanged || heightChanged || colorChanged
+    }
+
+    private var activeCheckmarkHasChanges: Bool {
+        editingItemID == nil ? hasPlanChanges : hasObjectEditChanges
     }
 
     var body: some View {
@@ -132,9 +138,7 @@ struct EditPlanSheet: View {
                         widthText: $itemWidthText,
                         heightText: $itemHeightText,
                         colorData: $itemColorData,
-                        errorMessage: itemEditErrorMessage,
-                        onCancel: cancelObjectEdit,
-                        onSave: saveObjectEdit
+                        errorMessage: itemEditErrorMessage
                     )
                     .padding(.horizontal, 24)
                     .transition(.scale(scale: 0.96).combined(with: .opacity))
@@ -142,12 +146,12 @@ struct EditPlanSheet: View {
             }
             .navigationTitle("Edit Plan")
             .navigationBarTitleDisplayMode(.inline)
-            // Toolbar with explicit Close(X) and Apply(Checkmark) buttons
             .toolbar {
-                // Leading Close button: prompts alert if unsaved changes, else dismisses immediately
                 ToolbarItem(placement: .cancellationAction) {
                     Button {
-                        if hasUnsavedChanges {
+                        if editingItemID != nil {
+                            cancelObjectEdit()
+                        } else if hasUnsavedChanges {
                             showUnsavedChangesAlert = true
                         } else {
                             dismiss()
@@ -155,16 +159,19 @@ struct EditPlanSheet: View {
                     } label: {
                         Image(systemName: "xmark")
                     }
-                    .disabled(editingItemID != nil)
                 }
-                // Trailing Apply button: attempts to apply all changes and dismiss if successful
+
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
-                        applyAllChanges()
+                        if editingItemID != nil {
+                            saveObjectEdit()
+                        } else {
+                            applyAllChanges()
+                        }
                     } label: {
                         Image(systemName: "checkmark")
+                            .foregroundStyle(activeCheckmarkHasChanges ? Color.accentColor : Color.secondary)
                     }
-                    .disabled(editingItemID != nil)
                 }
             }
             // Alert to confirm discarding unsaved changes
