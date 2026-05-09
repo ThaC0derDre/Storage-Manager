@@ -26,14 +26,17 @@ struct ContentView: View {
                 }
             )
         } else if isCreatingPlan || store.plans.isEmpty {
-            SetupView { name, width, height in
-                model = store.createPlan(name: name, width: width, height: height)
-                isCreatingPlan = false
-                didResolveInitialRoute = true
-            } onCancel: {
-                isCreatingPlan = false
-                didResolveInitialRoute = true
-            }
+            SetupView(
+                onConfirm: { name, width, height in
+                    model = store.createPlan(name: name, width: width, height: height)
+                    isCreatingPlan = false
+                    didResolveInitialRoute = true
+                },
+                onCancel: store.plans.isEmpty ? nil : {
+                    isCreatingPlan = false
+                    didResolveInitialRoute = true
+                }
+            )
         } else if !didResolveInitialRoute, store.plans.count == 1, let plan = store.sortedPlans.first {
             PlanListView(store: store) { selectedModel in
                 model = selectedModel
